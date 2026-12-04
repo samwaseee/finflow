@@ -5,6 +5,7 @@ import { Plus, Pencil, Trash2, Mail, MapPin, FileText, Users, X, User } from "lu
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { toast } from "react-hot-toast";
 
 type Client = {
   id: string;
@@ -75,19 +76,56 @@ export default function ClientsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      if (res.ok) { await fetchClients(); setModalOpen(false); }
-      else { const data = await res.json(); setError(data.error || "Something went wrong."); }
+      if (res.ok) {
+        await fetchClients();
+        setModalOpen(false);
+        toast.success(editing ? "Client updated" : "Client created");
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Something went wrong");
+      }
     } catch { setError("Failed to connect to the server."); }
     finally { setSaving(false); }
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Delete this client? This cannot be undone.")) return;
-    setDeletingId(id);
-    try { await fetch(`/api/clients/${id}`, { method: "DELETE" }); await fetchClients(); }
-    catch (err) { console.error("Failed to delete client", err); }
-    finally { setDeletingId(null); }
+  async function confirmDelete(id: string) {
+  setDeletingId(id);
+  try {
+    const res = await fetch(`/api/clients/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      await fetchClients();
+      toast.success("Client deleted");
+    } else {
+      toast.error("Failed to delete client");
+    }
+  } catch {
+    toast.error("Something went wrong");
+  } finally {
+    setDeletingId(null);
   }
+}
+
+  async function handleDelete(id: string) {
+  toast((t) => (
+    <div className="flex items-center gap-3">
+      <span>Delete this client?</span>
+      <div className="flex gap-2">
+        <button
+          onClick={() => { toast.dismiss(t.id); confirmDelete(id); }}
+          className="bg-red-600 text-white text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-red-700"
+        >
+          Delete
+        </button>
+        <button
+          onClick={() => toast.dismiss(t.id)}
+          className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-gray-200"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  ), { duration: 6000 });
+}
 
   const getInitials = (name: string) =>
     name.split(" ").map((n) => n[0]).join("").substring(0, 2).toUpperCase();

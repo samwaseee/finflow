@@ -5,6 +5,7 @@ import { Plus, Trash2, ChevronDown, Download, FileText, X, Pencil, Mail, Loader2
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { toast } from "react-hot-toast";
 
 type InvoiceItem = {
   id: string;
@@ -133,39 +134,101 @@ export default function InvoicesPage() {
       await fetchAll();
       setModalOpen(false);
       setEditing(null);
+      toast.success(editing ? "Invoice updated" : "Invoice created");
     } else {
       const data = await res.json();
-      setError(data.error || "Something went wrong.");
+      toast.error(data.error || "Something went wrong");
     }
     setSaving(false);
   }
 
   async function handleStatusChange(id: string, status: string) {
-    await fetch(`/api/invoices/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    await fetchAll();
+    const toastId = toast.loading("Updating status...");
+    try {
+      await fetch(`/api/invoices/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      await fetchAll();
+      toast.success(`Marked as ${status.toLowerCase()}`, { id: toastId });
+    } catch {
+      toast.error("Failed to update status", { id: toastId });
+    }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Delete this invoice?")) return;
-    await fetch(`/api/invoices/${id}`, { method: "DELETE" });
-    await fetchAll();
+    toast((t) => (
+      <div className="flex items-center gap-3">
+        <span>Delete this invoice?</span>
+        <div className="flex gap-2">
+          <button
+            onClick={() => { toast.dismiss(t.id); confirmDelete(id); }}
+            className="bg-red-600 text-white text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-red-700"
+          >
+            Delete
+          </button>
+          <button
+            onClick={() => toast.dismiss(t.id)}
+            className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-gray-200"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    ), { duration: 6000 });
+  }
+
+  async function confirmDelete(id: string) {
+    const toastId = toast.loading("Deleting invoice...");
+    try {
+      await fetch(`/api/invoices/${id}`, { method: "DELETE" });
+      await fetchAll();
+      toast.success("Invoice deleted", { id: toastId });
+    } catch {
+      toast.error("Failed to delete", { id: toastId });
+    }
   }
 
   async function handleSend(id: string) {
-    if (!confirm("Send this invoice to the client by email?")) return;
+    toast((tk) => (
+      <div className="flex items-center gap-3">
+        <span>Send invoice to client?</span>
+        <div className="flex gap-2">
+          <button
+            onClick={() => { toast.dismiss(tk.id); confirmSend(id); }}
+            className="bg-blue-600 text-white text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-blue-700"
+          >
+            Send
+          </button>
+          <button
+            onClick={() => toast.dismiss(tk.id)}
+            className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-gray-200"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    ), { duration: 6000 });
+  }
+
+  async function confirmSend(id: string) {
     setSendingId(id);
-    const res = await fetch(`/api/invoices/${id}/send`, { method: "POST" });
-    if (res.ok) {
-      await fetchAll();
-    } else {
-      const data = await res.json();
-      alert(data.error || "Failed to send email.");
+    const toastId = toast.loading("Sending email...");
+    try {
+      const res = await fetch(`/api/invoices/${id}/send`, { method: "POST" });
+      if (res.ok) {
+        await fetchAll();
+        toast.success("Invoice sent to client!", { id: toastId });
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Failed to send", { id: toastId });
+      }
+    } catch {
+      toast.error("Failed to send email", { id: toastId });
+    } finally {
+      setSendingId(null);
     }
-    setSendingId(null);
   }
 
   const filtered = filter === "ALL" ? invoices : invoices.filter((inv) => inv.status === filter);

@@ -112,6 +112,7 @@ model Invoice {
   total     Decimal       @db.Decimal(10, 2)
   pdfUrl    String?
   notes     String?
+  PublicToken String?     @unique
   createdAt DateTime      @default(now())
   org       Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
   client    Client        @relation(fields: [clientId], references: [id])

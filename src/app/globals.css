@@ -7,6 +7,18 @@
   --color-background-dark: #0f172a;
 }
 
+:root {
+  --toast-bg: #ffffff;
+  --toast-color: #111827;
+  --toast-border: #e5e7eb;
+}
+
+.dark {
+  --toast-bg: #1e293b;
+  --toast-color: #f1f5f9;
+  --toast-border: #334155;
+}
+
 @layer base {
   body {
     background-color: #ffffff;

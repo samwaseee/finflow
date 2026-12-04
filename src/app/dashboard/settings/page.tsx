@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { config } from "@/lib/config";
 import { signOut, useSession } from "next-auth/react";
+import { toast } from "react-hot-toast";
 
 const PRO_PRICE_ID = config.stripe.proPriceId;
 const ENTERPRISE_PRICE_ID = config.stripe.enterprisePriceId;
@@ -38,11 +39,11 @@ type Org = {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const TABS = [
-  { id: "general", label: "General",     icon: Settings     },
-  { id: "profile", label: "Profile",     icon: UserCircle   },
-  { id: "members", label: "Team",        icon: Users        },
-  { id: "billing", label: "Billing",     icon: CreditCard   },
-  { id: "danger",  label: "Danger Zone", icon: AlertTriangle },
+  { id: "general", label: "General", icon: Settings },
+  { id: "profile", label: "Profile", icon: UserCircle },
+  { id: "members", label: "Team", icon: Users },
+  { id: "billing", label: "Billing", icon: CreditCard },
+  { id: "danger", label: "Danger Zone", icon: AlertTriangle },
 ];
 
 const PLANS = [
@@ -66,13 +67,13 @@ const PLANS = [
 const CURRENCIES = ["USD", "EUR", "GBP", "BDT", "INR", "AUD", "CAD", "JPY", "SGD"];
 
 const ROLE_ICONS = {
-  OWNER:      { icon: Crown,  color: "text-yellow-600 bg-yellow-50 dark:bg-yellow-900/30 dark:text-yellow-400" },
-  ACCOUNTANT: { icon: Shield, color: "text-blue-600 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400"         },
-  VIEWER:     { icon: Eye,    color: "text-gray-600 bg-gray-50 dark:bg-slate-700 dark:text-gray-400"           },
+  OWNER: { icon: Crown, color: "text-yellow-600 bg-yellow-50 dark:bg-yellow-900/30 dark:text-yellow-400" },
+  ACCOUNTANT: { icon: Shield, color: "text-blue-600 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400" },
+  VIEWER: { icon: Eye, color: "text-gray-600 bg-gray-50 dark:bg-slate-700 dark:text-gray-400" },
 };
 
 const STATUS_STYLES: Record<string, string> = {
-  ACTIVE:   "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400",
+  ACTIVE: "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400",
   TRIALING: "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400",
   PAST_DUE: "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400",
   CANCELED: "bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-gray-400",
@@ -131,13 +132,14 @@ function GeneralTab() {
     e.preventDefault();
     if (!org) return;
     setSaving(true);
-    await fetch(`/api/orgs/${org.id}`, {
+    const res = await fetch(`/api/orgs/${org.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, currency }),
     });
-    setSaving(false); setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setSaving(false);
+    if (res.ok) toast.success("Organization settings saved");
+    else toast.error("Failed to save settings");
   }
 
   return (
@@ -182,14 +184,15 @@ function ProfileTab() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    await fetch("/api/profile", {
+    const res = await fetch("/api/profile", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
     });
     await update({ name });
-    setSaving(false); setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setSaving(false);
+    if (res.ok) toast.success("Profile updated");
+    else toast.error("Failed to update profile");
   }
 
   const initials = name
@@ -278,8 +281,14 @@ function MembersTab() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, role }),
     });
-    if (res.ok) { setEmail(""); await fetchMembers(); }
-    else { const data = await res.json(); setError(data.error); }
+    if (res.ok) {
+      setEmail("");
+      await fetchMembers();
+      toast.success("Team member added");
+    } else {
+      const data = await res.json();
+      toast.error(data.error || "Failed to add member");
+    }
     setInviting(false);
   }
 
@@ -293,9 +302,32 @@ function MembersTab() {
   }
 
   async function handleRemove(memberId: string) {
-    if (!confirm("Remove this member?")) return;
+    toast((t) => (
+      <div className="flex items-center gap-3">
+        <span>Remove this member?</span>
+        <div className="flex gap-2">
+          <button
+            onClick={() => { toast.dismiss(t.id); confirmRemove(memberId); }}
+            className="bg-red-600 text-white text-xs px-2.5 py-1 rounded-lg font-medium"
+          >
+            Remove
+          </button>
+          <button
+            onClick={() => toast.dismiss(t.id)}
+            className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    ), { duration: 6000 });
+  }
+
+  async function confirmRemove(memberId: string) {
+    const toastId = toast.loading("Removing member...");
     await fetch(`/api/members/${memberId}`, { method: "DELETE" });
     await fetchMembers();
+    toast.success("Member removed", { id: toastId });
   }
 
   return (
@@ -350,9 +382,8 @@ function MembersTab() {
             return (
               <div
                 key={member.id}
-                className={`flex items-center gap-4 px-5 py-4 ${
-                  i !== members.length - 1 ? "border-b border-gray-100 dark:border-slate-700" : ""
-                }`}
+                className={`flex items-center gap-4 px-5 py-4 ${i !== members.length - 1 ? "border-b border-gray-100 dark:border-slate-700" : ""
+                  }`}
               >
                 {member.user.image ? (
                   <img src={member.user.image} alt="" className="w-9 h-9 rounded-full object-cover flex-shrink-0" />
@@ -392,11 +423,10 @@ function MembersTab() {
                           <button
                             key={r}
                             onClick={() => handleRoleChange(member.id, r)}
-                            className={`block w-full text-left px-3 py-2 text-xs hover:bg-gray-50 dark:hover:bg-slate-700 first:rounded-t-lg last:rounded-b-lg ${
-                              member.role === r
-                                ? "text-blue-600 dark:text-blue-400 font-medium"
-                                : "text-gray-700 dark:text-gray-300"
-                            }`}
+                            className={`block w-full text-left px-3 py-2 text-xs hover:bg-gray-50 dark:hover:bg-slate-700 first:rounded-t-lg last:rounded-b-lg ${member.role === r
+                              ? "text-blue-600 dark:text-blue-400 font-medium"
+                              : "text-gray-700 dark:text-gray-300"
+                              }`}
                           >
                             {r === "ACCOUNTANT" ? "Accountant" : "Viewer"}
                           </button>
@@ -507,11 +537,10 @@ function BillingTab({ initialBanner }: { initialBanner: "success" | "canceled" |
           return (
             <div
               key={plan.id}
-              className={`relative bg-white dark:bg-slate-800 rounded-2xl p-5 flex flex-col ${
-                plan.highlighted
-                  ? "border-2 border-blue-500 shadow-lg"
-                  : "border border-gray-200 dark:border-slate-700 shadow-sm"
-              }`}
+              className={`relative bg-white dark:bg-slate-800 rounded-2xl p-5 flex flex-col ${plan.highlighted
+                ? "border-2 border-blue-500 shadow-lg"
+                : "border border-gray-200 dark:border-slate-700 shadow-sm"
+                }`}
             >
               {plan.highlighted && (
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -547,11 +576,10 @@ function BillingTab({ initialBanner }: { initialBanner: "success" | "canceled" |
                 <button
                   onClick={() => handleUpgrade(plan.priceId!, plan.id)}
                   disabled={checkoutLoading === plan.id}
-                  className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium disabled:opacity-50 ${
-                    plan.highlighted
-                      ? "bg-blue-600 text-white hover:bg-blue-700"
-                      : "bg-gray-900 dark:bg-slate-600 text-white hover:bg-gray-800 dark:hover:bg-slate-500"
-                  }`}
+                  className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-medium disabled:opacity-50 ${plan.highlighted
+                    ? "bg-blue-600 text-white hover:bg-blue-700"
+                    : "bg-gray-900 dark:bg-slate-600 text-white hover:bg-gray-800 dark:hover:bg-slate-500"
+                    }`}
                 >
                   {checkoutLoading === plan.id && <Loader2 size={12} className="animate-spin" />}
                   Upgrade to {plan.name}
@@ -651,8 +679,8 @@ export default function SettingsPage() {
   const banner = searchParams.get("success")
     ? "success"
     : searchParams.get("canceled")
-    ? "canceled"
-    : null;
+      ? "canceled"
+      : null;
 
   useEffect(() => {
     if (banner) setActiveTab("billing");
@@ -679,24 +707,22 @@ export default function SettingsPage() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
-                    isDanger ? "mt-4" : ""
-                  } ${
-                    isActive && !isDanger
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${isDanger ? "mt-4" : ""
+                    } ${isActive && !isDanger
                       ? "bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400"
                       : isActive && isDanger
-                      ? "bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400"
-                      : isDanger
-                      ? "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-700 dark:hover:text-red-300"
-                      : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-gray-100"
-                  }`}
+                        ? "bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400"
+                        : isDanger
+                          ? "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-700 dark:hover:text-red-300"
+                          : "text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700 hover:text-gray-900 dark:hover:text-gray-100"
+                    }`}
                 >
                   <Icon
                     size={16}
                     className={
                       isActive && !isDanger ? "text-blue-600 dark:text-blue-400"
-                      : isDanger ? "text-red-500 dark:text-red-400"
-                      : "text-gray-400 dark:text-gray-500"
+                        : isDanger ? "text-red-500 dark:text-red-400"
+                          : "text-gray-400 dark:text-gray-500"
                     }
                   />
                   {tab.label}
@@ -712,7 +738,7 @@ export default function SettingsPage() {
           {activeTab === "profile" && <ProfileTab />}
           {activeTab === "members" && <MembersTab />}
           {activeTab === "billing" && <BillingTab initialBanner={banner as any} />}
-          {activeTab === "danger"  && <DangerTab />}
+          {activeTab === "danger" && <DangerTab />}
         </div>
       </div>
     </div>

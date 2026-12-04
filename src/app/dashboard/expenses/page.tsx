@@ -8,6 +8,7 @@ import {
 import LoadingState from "@/components/ui/LoadingState";
 import ErrorState from "@/components/ui/ErrorState";
 import EmptyState from "@/components/ui/EmptyState";
+import { toast } from "react-hot-toast";
 
 type Expense = {
   id: string;
@@ -31,13 +32,13 @@ const CATEGORIES = [
 
 const CATEGORY_STYLES: Record<string, string> = {
   "Software & Tools": "bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700/50",
-  "Marketing":        "bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-700/50",
-  "Salaries":         "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/50",
-  "Office & Rent":    "bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700/50",
-  "Travel":           "bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-700/50",
-  "Hardware":         "bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-700/50",
-  "Taxes & Fees":     "bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700/50",
-  "Other":            "bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-600",
+  "Marketing": "bg-fuchsia-50 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-300 border-fuchsia-200 dark:border-fuchsia-700/50",
+  "Salaries": "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-700/50",
+  "Office & Rent": "bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700/50",
+  "Travel": "bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-700/50",
+  "Hardware": "bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-700/50",
+  "Taxes & Fees": "bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-700/50",
+  "Other": "bg-slate-50 dark:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-600",
 };
 
 const empty: FormData = {
@@ -110,17 +111,46 @@ export default function ExpensesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, amount: parseFloat(form.amount) }),
       });
-      if (res.ok) { await fetchExpenses(); setModalOpen(false); }
-      else { const data = await res.json(); setError(data.error || "Something went wrong."); }
+      if (res.ok) {
+        await fetchExpenses();
+        setModalOpen(false);
+        toast.success(editing ? "Expense updated" : "Expense added");
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Something went wrong");
+      }
     } catch { setError("Failed to save expense."); }
     finally { setSaving(false); }
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Delete this expense?")) return;
+    toast((t) => (
+      <div className="flex items-center gap-3">
+        <span>Delete this expense?</span>
+        <div className="flex gap-2">
+          <button
+            onClick={() => { toast.dismiss(t.id); confirmDelete(id); }}
+            className="bg-red-600 text-white text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-red-700"
+          >
+            Delete
+          </button>
+          <button
+            onClick={() => toast.dismiss(t.id)}
+            className="bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium hover:bg-gray-200"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    ), { duration: 6000 });
+  }
+
+  async function confirmDelete(id: string) {
     setDeletingId(id);
+    const toastId = toast.loading("Deleting...");
     await fetch(`/api/expenses/${id}`, { method: "DELETE" });
     await fetchExpenses();
+    toast.success("Expense deleted", { id: toastId });
     setDeletingId(null);
   }
 
@@ -169,11 +199,10 @@ export default function ExpensesPage() {
           <button
             key={cat}
             onClick={() => setFilterCategory(cat)}
-            className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-medium transition-all border ${
-              filterCategory === cat
+            className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-medium transition-all border ${filterCategory === cat
                 ? "bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 border-gray-900 dark:border-gray-100 shadow-md"
                 : "bg-white dark:bg-slate-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600 hover:bg-gray-50 dark:hover:bg-slate-700"
-            }`}
+              }`}
           >
             {cat}
           </button>
@@ -226,9 +255,8 @@ export default function ExpensesPage() {
                     className="hover:bg-gray-50/80 dark:hover:bg-slate-700/40 transition-colors group"
                   >
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex px-3 py-1 rounded-full text-xs font-medium border ${
-                        CATEGORY_STYLES[expense.category] ?? CATEGORY_STYLES["Other"]
-                      }`}>
+                      <span className={`inline-flex px-3 py-1 rounded-full text-xs font-medium border ${CATEGORY_STYLES[expense.category] ?? CATEGORY_STYLES["Other"]
+                        }`}>
                         {expense.category}
                       </span>
                     </td>
